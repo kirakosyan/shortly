@@ -363,6 +363,13 @@ Track who created, updated, disabled, or deleted a link.
 - basic QR code generation
 - create short URL API for other services
 
+### Phase 1.5
+- basic UI for generating short URLs
+- basic UI for updating predefined domains
+- basic UI for generating QR codes
+- Playwright end-to-end coverage for the above features, including corner cases and error handling
+- foundation for extending the UI in Phase 2
+
 ### Phase 2
 - SSO integration
 - search page
@@ -390,3 +397,75 @@ Track who created, updated, disabled, or deleted a link.
 ## Notes
 
 This document can serve as the initial product and technical overview for the repository. As implementation starts, it should be expanded with setup instructions, local development steps, deployment guidance, API contracts, and testing commands.
+
+## Current Phase 1 Implementation
+
+The repository now includes a backend-first Phase 1 implementation under `src/Shortly.Api` with the following delivered scope:
+
+- `POST /api/short-urls` for short URL creation and reuse of existing active links
+- `GET /api/domains` for predefined domain discovery
+- `GET /api/short-urls/{id}` for short URL lookup by identifier
+- `DELETE /api/short-urls/{id}` for soft deletion with visit-stat cleanup
+- `POST /api/qr-codes` for on-demand PNG QR generation
+- `GET /c/{shortCode}` for public redirect handling and visit tracking
+- `MSSQL LocalDB` persistence through `Entity Framework Core`
+- startup migration application through `Database.Migrate()` during API bootstrap, before requests are served
+- configurable short-code rules through `appsettings.json`
+- case-sensitive short-code storage through `SQL_Latin1_General_CP1_CS_AS`
+- automated smoke coverage for startup migration, domain seeding, short URL creation, and redirect flow
+
+The next planned increment is `Phase 1.5`, which introduces a basic UI for creating short URLs, updating predefined domains, and generating QR codes. That UI will be extended further in `Phase 2`.
+
+## Local Development
+
+### Prerequisites
+
+- `.NET SDK 10`
+- `SQL Server LocalDB`
+
+### Restore, Build, Test
+
+```powershell
+dotnet restore Shortly.slnx
+dotnet build Shortly.slnx -m:1
+dotnet test tests/Shortly.Api.Tests/Shortly.Api.Tests.csproj
+```
+
+The solution currently builds reliably with `-m:1`, which avoids a parallel-build file lock between the API project and the test project reference chain.
+
+### Run The API
+
+```powershell
+dotnet run --project src/Shortly.Api/Shortly.Api.csproj --launch-profile http
+```
+
+The default development profile runs on:
+
+- `http://localhost:5036`
+
+### Example Requests
+
+Fetch the predefined domains:
+
+```powershell
+Invoke-RestMethod http://localhost:5036/api/domains
+```
+
+Create a short URL:
+
+```powershell
+Invoke-RestMethod http://localhost:5036/api/short-urls `
+  -Method Post `
+  -ContentType "application/json" `
+  -Body '{"url":"https://example.com/some/very/long/path","domain":"localhost:5036"}'
+```
+
+Generate a QR code PNG:
+
+```powershell
+Invoke-WebRequest http://localhost:5036/api/qr-codes `
+  -Method Post `
+  -ContentType "application/json" `
+  -Body '{"url":"https://example.com/some/very/long/path"}' `
+  -OutFile shortly-qr.png
+```
