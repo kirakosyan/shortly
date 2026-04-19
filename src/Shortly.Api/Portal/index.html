@@ -43,7 +43,7 @@
         data-view-target="workbench"
         data-testid="view-workbench-tab">
         <span class="view-tab-label">Workbench</span>
-        <span class="view-tab-meta">Shorten links, manage domains, generate QR codes.</span>
+        <span class="view-tab-meta">Shorten links, generate QR codes, manage domains.</span>
       </button>
 
       <button
@@ -79,8 +79,8 @@
           <h2>Build And Share</h2>
         </div>
         <p class="view-intro-copy">
-          The workbench keeps the high-frequency actions together: create, manage allowed domains, and
-          generate a QR code from either the original or shortened URL.
+          The workbench keeps the high-frequency actions together: create, generate a QR code from either
+          the original or shortened URL, and manage allowed domains when needed.
         </p>
       </div>
 
@@ -150,31 +150,6 @@
           </article>
         </section>
 
-        <section class="panel" id="domains">
-          <div class="panel-heading">
-            <p class="eyebrow">Control</p>
-            <h2>Predefined Domains</h2>
-          </div>
-
-          <form id="add-domain-form" class="stack compact-stack" data-testid="add-domain-form">
-            <label class="field">
-              <span>Add domain</span>
-              <input id="new-domain" name="domain" type="text" autocomplete="off" placeholder="sho.rt or localhost:5036" required data-testid="new-domain">
-            </label>
-            <div class="actions">
-              <button class="button button-ink" type="submit" data-testid="add-domain-submit">Add domain</button>
-            </div>
-          </form>
-
-          <div id="domain-feedback" class="feedback" data-testid="domain-feedback" hidden></div>
-
-          <div id="domain-empty" class="empty-state" hidden>
-            No active domains yet. Add one to unlock the shortener and analytics filters.
-          </div>
-
-          <ul id="domain-list" class="domain-list" data-testid="domain-list"></ul>
-        </section>
-
         <section class="panel" id="qr">
           <div class="panel-heading">
             <p class="eyebrow">Share</p>
@@ -198,6 +173,31 @@
             <img id="qr-preview" alt="QR code preview" data-testid="qr-preview">
             <a id="qr-download" class="button button-sand" href="#" download data-testid="qr-download">Download PNG</a>
           </div>
+        </section>
+
+        <section class="panel" id="domains">
+          <div class="panel-heading">
+            <p class="eyebrow">Control</p>
+            <h2>Predefined Domains</h2>
+          </div>
+
+          <form id="add-domain-form" class="stack compact-stack" data-testid="add-domain-form">
+            <label class="field">
+              <span>Add domain</span>
+              <input id="new-domain" name="domain" type="text" autocomplete="off" placeholder="sho.rt or localhost:5036" required data-testid="new-domain">
+            </label>
+            <div class="actions">
+              <button class="button button-ink" type="submit" data-testid="add-domain-submit">Add domain</button>
+            </div>
+          </form>
+
+          <div id="domain-feedback" class="feedback" data-testid="domain-feedback" hidden></div>
+
+          <div id="domain-empty" class="empty-state" hidden>
+            No active domains yet. Add one to unlock the shortener and analytics filters.
+          </div>
+
+          <ul id="domain-list" class="domain-list" data-testid="domain-list"></ul>
         </section>
       </div>
     </section>
