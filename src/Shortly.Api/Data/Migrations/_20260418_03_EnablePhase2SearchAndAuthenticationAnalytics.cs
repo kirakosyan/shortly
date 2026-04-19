@@ -5,8 +5,8 @@ using Shortly.Api.Data;
 namespace Shortly.Api.Data.Migrations;
 
 [DbContext(typeof(ShortlyDbContext))]
-[Migration("20260418_03_AddShortUrlCreatorTracking")]
-public partial class _20260418_03_AddShortUrlCreatorTracking : Migration
+[Migration("20260418_03_EnablePhase2SearchAndAuthenticationAnalytics")]
+public partial class _20260418_03_EnablePhase2SearchAndAuthenticationAnalytics : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
@@ -34,16 +34,34 @@ public partial class _20260418_03_AddShortUrlCreatorTracking : Migration
             nullable: true);
 
         migrationBuilder.CreateIndex(
+            name: "IX_ShortUrls_CreatedAtUtc",
+            table: "ShortUrls",
+            column: "CreatedAtUtc");
+
+        migrationBuilder.CreateIndex(
             name: "IX_ShortUrls_CreatedByObjectId",
             table: "ShortUrls",
             column: "CreatedByObjectId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_UrlVisits_VisitedAtUtc",
+            table: "UrlVisits",
+            column: "VisitedAtUtc");
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropIndex(
+            name: "IX_ShortUrls_CreatedAtUtc",
+            table: "ShortUrls");
+
+        migrationBuilder.DropIndex(
             name: "IX_ShortUrls_CreatedByObjectId",
             table: "ShortUrls");
+
+        migrationBuilder.DropIndex(
+            name: "IX_UrlVisits_VisitedAtUtc",
+            table: "UrlVisits");
 
         migrationBuilder.DropColumn(
             name: "CreatedByDisplayName",
