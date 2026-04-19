@@ -14,6 +14,12 @@ public sealed class ShortUrlEntity
 
     public string ShortCode { get; set; } = string.Empty;
 
+    public string? CreatedByObjectId { get; set; }
+
+    public string? CreatedByDisplayName { get; set; }
+
+    public string? CreatedByEmail { get; set; }
+
     public DateTimeOffset CreatedAtUtc { get; set; }
 
     public DateTimeOffset? DeletedAtUtc { get; set; }

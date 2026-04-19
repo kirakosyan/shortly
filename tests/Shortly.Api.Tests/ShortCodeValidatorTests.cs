@@ -15,9 +15,9 @@ public sealed class ShortCodeValidatorTests
     [InlineData("Ab12Cd")]
     [InlineData("X9kP2q")]
     [InlineData("AAAAAA")]
-    public void IsValid_ReturnsTrue_ForConfiguredAlphanumericCodes(string shortCode)
+    public void IsValidForGeneration_ReturnsTrue_ForConfiguredAlphanumericCodes(string shortCode)
     {
-        Assert.True(validator.IsValid(shortCode));
+        Assert.True(validator.IsValidForGeneration(shortCode));
     }
 
     [Theory]
@@ -27,8 +27,30 @@ public sealed class ShortCodeValidatorTests
     [InlineData("ABC-12")]
     [InlineData("ABC 12")]
     [InlineData("ABC_12")]
-    public void IsValid_ReturnsFalse_ForInvalidCodes(string shortCode)
+    public void IsValidForGeneration_ReturnsFalse_ForInvalidCodes(string shortCode)
     {
-        Assert.False(validator.IsValid(shortCode));
+        Assert.False(validator.IsValidForGeneration(shortCode));
+    }
+
+    [Theory]
+    [InlineData("a")]
+    [InlineData("Ab12Cd")]
+    [InlineData("LongerLegacyCode12")]
+    [InlineData("A1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6")]
+    public void IsValidForLookup_AcceptsLegacyLengthsInAsciiAlphanumericRange(string shortCode)
+    {
+        Assert.True(validator.IsValidForLookup(shortCode));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("A1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q7")]
+    [InlineData("ABC-12")]
+    [InlineData("ABC 12")]
+    [InlineData("naïve1")]
+    public void IsValidForLookup_RejectsBlankOversizeOrNonAlphanumericCodes(string shortCode)
+    {
+        Assert.False(validator.IsValidForLookup(shortCode));
     }
 }

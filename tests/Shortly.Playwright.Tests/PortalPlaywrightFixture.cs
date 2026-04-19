@@ -25,6 +25,10 @@ public sealed class PortalPlaywrightFixture : IAsyncLifetime
 
     public string PrimaryDomain => $"127.0.0.1:{port}";
 
+    public string TestUserDisplayName => "Portal Test User";
+
+    public string TestUserEmail => "portal.test.user@local.test";
+
     public string ConnectionString =>
         $"Server=(localdb)\\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True";
 
@@ -101,6 +105,12 @@ public sealed class PortalPlaywrightFixture : IAsyncLifetime
         startInfo.Environment["ShortLink__Scheme"] = "http";
         startInfo.Environment["PredefinedDomains__Items__0"] = PrimaryDomain;
         startInfo.Environment["PredefinedDomains__Items__1"] = "sho.rt";
+        startInfo.Environment["Authentication__BypassAuthentication"] = "true";
+        startInfo.Environment["Authentication__TestUserObjectId"] = "00000000-0000-0000-0000-000000000001";
+        startInfo.Environment["Authentication__TestUserDisplayName"] = TestUserDisplayName;
+        startInfo.Environment["Authentication__TestUserEmail"] = TestUserEmail;
+        startInfo.Environment["Authentication__AzureAd__TenantId"] = "test-tenant";
+        startInfo.Environment["Authentication__AzureAd__ClientId"] = "test-client-id";
         startInfo.Environment["Logging__LogLevel__Default"] = "Warning";
 
         apiProcess = new Process

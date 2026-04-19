@@ -398,23 +398,43 @@ Track who created, updated, disabled, or deleted a link.
 
 This document can serve as the initial product and technical overview for the repository. As implementation starts, it should be expanded with setup instructions, local development steps, deployment guidance, API contracts, and testing commands.
 
-## Current Phase 1 Implementation
+## Current Phase 2 Implementation
 
-The repository now includes a backend-first Phase 1 implementation under `src/Shortly.Api` with the following delivered scope:
+The repository now includes a Phase 2 implementation under `src/Shortly.Api` and the test projects under `tests/*` with the following delivered scope:
 
-- `POST /api/short-urls` for short URL creation and reuse of existing active links
-- `GET /api/domains` for predefined domain discovery
-- `GET /api/short-urls/{id}` for short URL lookup by identifier
-- `DELETE /api/short-urls/{id}` for soft deletion with visit-stat cleanup
-- `POST /api/qr-codes` for on-demand PNG QR generation
-- `GET /c/{shortCode}` for public redirect handling and visit tracking
-- `MSSQL LocalDB` persistence through `Entity Framework Core`
-- startup migration application through `Database.Migrate()` during API bootstrap, before requests are served
-- configurable short-code rules through `appsettings.json`
-- case-sensitive short-code storage through `SQL_Latin1_General_CP1_CS_AS`
-- automated smoke coverage for startup migration, domain seeding, short URL creation, and redirect flow
-
-The next planned increment is `Phase 1.5`, which introduces a basic UI for creating short URLs, updating predefined domains, and generating QR codes. That UI will be extended further in `Phase 2`.
+- startup SQL migration execution through `Database.Migrate()` before requests are served
+- `.NET 10` API, test, and Playwright projects
+- protected portal shell with development and testing auth bypass plus configurable `Microsoft Identity Platform (Azure AD)` settings for real SSO mode
+- authenticated portal sections for:
+  - short URL creation and reuse
+  - predefined domain management
+  - QR generation
+  - link search
+  - dashboard metrics
+- authenticated APIs for:
+  - `GET /api/auth/me`
+  - `GET|POST|PUT|DELETE /api/domains`
+  - `POST /api/short-urls`
+  - `GET /api/short-urls/{id}`
+  - `DELETE /api/short-urls/{id}`
+  - `GET /api/search/short-urls`
+  - `GET /api/dashboard`
+  - `POST /api/qr-codes`
+- public redirect handling through `GET /c/{shortCode}`
+- creator metadata persisted on shortened links for dashboard and search reporting
+- `MSSQL LocalDB` persistence with case-sensitive short-code storage through `SQL_Latin1_General_CP1_CS_AS`
+- automated API smoke coverage for:
+  - startup migration and domain seeding
+  - authenticated identity
+  - short URL creation and redirect flow
+  - search and dashboard responses
+  - anonymous protection of secured endpoints
+- automated Playwright coverage for:
+  - authenticated portal load
+  - short URL creation and QR generation
+  - domain CRUD from the browser
+  - reuse and validation states
+  - search and dashboard flows
 
 ## Local Development
 
@@ -429,6 +449,8 @@ The next planned increment is `Phase 1.5`, which introduces a basic UI for creat
 dotnet restore Shortly.slnx
 dotnet build Shortly.slnx -m:1
 dotnet test tests/Shortly.Api.Tests/Shortly.Api.Tests.csproj
+pwsh tests/Shortly.Playwright.Tests/bin/Debug/net10.0/playwright.ps1 install chromium
+dotnet test tests/Shortly.Playwright.Tests/Shortly.Playwright.Tests.csproj
 ```
 
 The solution currently builds reliably with `-m:1`, which avoids a parallel-build file lock between the API project and the test project reference chain.
@@ -443,7 +465,11 @@ The default development profile runs on:
 
 - `http://localhost:5036`
 
+In `Development`, authentication bypass is enabled by default so the secured portal can be exercised locally without a live SSO round-trip. In real SSO mode, set the `Authentication:AzureAd:*` values and disable `Authentication:BypassAuthentication`.
+
 ### Example Requests
+
+The APIs below require authentication. In local `Development`, the default auth bypass keeps those routes accessible without an external login.
 
 Fetch the predefined domains:
 
@@ -468,4 +494,16 @@ Invoke-WebRequest http://localhost:5036/api/qr-codes `
   -ContentType "application/json" `
   -Body '{"url":"https://example.com/some/very/long/path"}' `
   -OutFile shortly-qr.png
+```
+
+Fetch dashboard metrics:
+
+```powershell
+Invoke-RestMethod http://localhost:5036/api/dashboard
+```
+
+Search links:
+
+```powershell
+Invoke-RestMethod "http://localhost:5036/api/search/short-urls?query=example"
 ```

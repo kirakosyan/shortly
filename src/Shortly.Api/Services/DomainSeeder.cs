@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Shortly.Api.Data;
 using Shortly.Api.Models;
@@ -8,16 +9,27 @@ namespace Shortly.Api.Services;
 
 public sealed class DomainSeeder(
     ShortlyDbContext dbContext,
-    IOptions<PredefinedDomainsOptions> predefinedDomainsOptions)
+    IOptions<PredefinedDomainsOptions> predefinedDomainsOptions,
+    ILogger<DomainSeeder> logger)
 {
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
         if (await dbContext.Domains.AnyAsync(cancellationToken))
         {
+            logger.LogDebug(
+                "Skipping predefined domain seed because the Domains table already holds rows; the database is the source of truth.");
             return;
         }
 
-        var normalizedDomains = predefinedDomainsOptions.Value.Items
+        var configuredItems = predefinedDomainsOptions.Value.Items;
+        if (configuredItems.Count == 0)
+        {
+            logger.LogInformation(
+                "No predefined domains configured and the Domains table is empty. Portal users must add at least one domain before creating short URLs.");
+            return;
+        }
+
+        var normalizedDomains = configuredItems
             .Select(NormalizeConfiguredDomain)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -39,6 +51,10 @@ public sealed class DomainSeeder(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        logger.LogInformation(
+            "Seeded {Count} predefined domain(s) into an empty database. Future changes must go through the portal.",
+            normalizedDomains.Count);
     }
 
     private static string NormalizeConfiguredDomain(string input)

@@ -54,6 +54,17 @@ public sealed class ShortlyDbContext(DbContextOptions<ShortlyDbContext> options)
                 .UseCollation(ShortCodeCollation)
                 .IsRequired();
 
+            entity.Property(shortUrl => shortUrl.CreatedByObjectId)
+                .HasMaxLength(128)
+                .IsUnicode(false);
+
+            entity.Property(shortUrl => shortUrl.CreatedByDisplayName)
+                .HasMaxLength(256);
+
+            entity.Property(shortUrl => shortUrl.CreatedByEmail)
+                .HasMaxLength(256)
+                .IsUnicode(false);
+
             entity.Property(shortUrl => shortUrl.CreatedAtUtc)
                 .IsRequired();
 
@@ -64,6 +75,10 @@ public sealed class ShortlyDbContext(DbContextOptions<ShortlyDbContext> options)
 
             entity.HasIndex(shortUrl => shortUrl.ShortCode)
                 .IsUnique();
+
+            entity.HasIndex(shortUrl => shortUrl.CreatedAtUtc);
+
+            entity.HasIndex(shortUrl => shortUrl.CreatedByObjectId);
 
             entity.HasIndex(shortUrl => new
             {
@@ -101,6 +116,8 @@ public sealed class ShortlyDbContext(DbContextOptions<ShortlyDbContext> options)
                 visit.ShortUrlId,
                 visit.VisitedAtUtc
             });
+
+            entity.HasIndex(visit => visit.VisitedAtUtc);
         });
     }
 }

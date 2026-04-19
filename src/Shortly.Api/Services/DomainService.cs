@@ -133,6 +133,17 @@ public sealed class DomainService(ShortlyDbContext dbContext)
             return DomainDeleteResult.NotFound();
         }
 
+        var hasActiveShortUrls = await dbContext.ShortUrls
+            .AnyAsync(
+                shortUrl => shortUrl.DomainId == id && shortUrl.DeletedAtUtc == null,
+                cancellationToken);
+
+        if (hasActiveShortUrls)
+        {
+            return DomainDeleteResult.Conflict(
+                $"The domain '{entity.Host}' cannot be removed while active short URLs still reference it. Delete or reassign those short URLs first.");
+        }
+
         entity.DeletedAtUtc = DateTimeOffset.UtcNow;
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -181,9 +192,19 @@ public sealed record DomainMutationResult(
         new(DomainMutationStatus.NotFound);
 }
 
-public sealed record DomainDeleteResult(bool WasDeleted)
+public enum DomainDeleteStatus
 {
-    public static DomainDeleteResult Deleted() => new(true);
+    Deleted,
+    NotFound,
+    HasActiveShortUrls
+}
 
-    public static DomainDeleteResult NotFound() => new(false);
+public sealed record DomainDeleteResult(DomainDeleteStatus Status, string? ErrorMessage = null)
+{
+    public static DomainDeleteResult Deleted() => new(DomainDeleteStatus.Deleted);
+
+    public static DomainDeleteResult NotFound() => new(DomainDeleteStatus.NotFound);
+
+    public static DomainDeleteResult Conflict(string message) =>
+        new(DomainDeleteStatus.HasActiveShortUrls, message);
 }

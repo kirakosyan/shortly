@@ -13,6 +13,7 @@ public sealed class SmokeTestFixture : IAsyncLifetime
     private readonly string databaseName = $"Shortly.Tests.{Guid.NewGuid():N}";
     private readonly string primaryDomain = "test.short";
     private readonly string secondaryDomain = "backup.test.short";
+    private readonly List<ShortlyApiFactory> ownedFactories = [];
 
     private ShortlyApiFactory factory = null!;
 
@@ -22,6 +23,10 @@ public sealed class SmokeTestFixture : IAsyncLifetime
 
     public string SecondaryDomain => secondaryDomain;
 
+    public string TestUserDisplayName => "Portal Test User";
+
+    public string TestUserEmail => "portal.test.user@local.test";
+
     public string ConnectionString =>
         $"Server=(localdb)\\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True";
 
@@ -29,14 +34,28 @@ public sealed class SmokeTestFixture : IAsyncLifetime
     {
         await EnsureLocalDbStartedAsync();
 
-        factory = new ShortlyApiFactory(ConnectionString, primaryDomain, secondaryDomain);
+        factory = new ShortlyApiFactory(
+            ConnectionString,
+            primaryDomain,
+            secondaryDomain,
+            bypassAuthentication: true,
+            TestUserDisplayName,
+            TestUserEmail);
+
         Client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false
         });
 
         using var response = await Client.GetAsync("/");
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync();
+            throw new HttpRequestException(
+                $"The Shortly API failed its startup probe with status {(int)response.StatusCode}: {body}",
+                null,
+                response.StatusCode);
+        }
     }
 
     public async Task DisposeAsync()
@@ -48,12 +67,35 @@ public sealed class SmokeTestFixture : IAsyncLifetime
             await factory.DisposeAsync();
         }
 
+        foreach (var ownedFactory in ownedFactories)
+        {
+            await ownedFactory.DisposeAsync();
+        }
+
         var options = new DbContextOptionsBuilder<ShortlyDbContext>()
             .UseSqlServer(ConnectionString)
             .Options;
 
         await using var dbContext = new ShortlyDbContext(options);
         await dbContext.Database.EnsureDeletedAsync();
+    }
+
+    public HttpClient CreateClient(bool bypassAuthentication, bool allowAutoRedirect = false)
+    {
+        var ownedFactory = new ShortlyApiFactory(
+            ConnectionString,
+            primaryDomain,
+            secondaryDomain,
+            bypassAuthentication,
+            TestUserDisplayName,
+            TestUserEmail);
+
+        ownedFactories.Add(ownedFactory);
+
+        return ownedFactory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = allowAutoRedirect
+        });
     }
 
     private static async Task EnsureLocalDbStartedAsync()
@@ -86,7 +128,10 @@ public sealed class SmokeTestFixture : IAsyncLifetime
     private sealed class ShortlyApiFactory(
         string connectionString,
         string primaryDomain,
-        string secondaryDomain) : WebApplicationFactory<Program>
+        string secondaryDomain,
+        bool bypassAuthentication,
+        string testUserDisplayName,
+        string testUserEmail) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -98,7 +143,13 @@ public sealed class SmokeTestFixture : IAsyncLifetime
                     ["ConnectionStrings:ShortlyDatabase"] = connectionString,
                     ["ShortLink:Scheme"] = "https",
                     ["PredefinedDomains:Items:0"] = primaryDomain,
-                    ["PredefinedDomains:Items:1"] = secondaryDomain
+                    ["PredefinedDomains:Items:1"] = secondaryDomain,
+                    ["Authentication:BypassAuthentication"] = bypassAuthentication.ToString(),
+                    ["Authentication:TestUserObjectId"] = "00000000-0000-0000-0000-000000000001",
+                    ["Authentication:TestUserDisplayName"] = testUserDisplayName,
+                    ["Authentication:TestUserEmail"] = testUserEmail,
+                    ["Authentication:AzureAd:TenantId"] = "test-tenant",
+                    ["Authentication:AzureAd:ClientId"] = "test-client-id"
                 });
             });
         }

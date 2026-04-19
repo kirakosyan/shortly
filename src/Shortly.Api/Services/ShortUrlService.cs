@@ -6,6 +6,7 @@ using Shortly.Api.Contracts;
 using Shortly.Api.Data;
 using Shortly.Api.Models;
 using Shortly.Api.Options;
+using Shortly.Api.Security;
 
 namespace Shortly.Api.Services;
 
@@ -14,7 +15,8 @@ public sealed class ShortUrlService(
     ShortCodeGenerator shortCodeGenerator,
     ShortCodeValidator shortCodeValidator,
     IOptions<ShortCodeOptions> shortCodeOptions,
-    IOptions<ShortLinkOptions> shortLinkOptions)
+    IOptions<ShortLinkOptions> shortLinkOptions,
+    CurrentUserAccessor currentUserAccessor)
 {
     public async Task<CreateShortUrlResult> CreateAsync(
         CreateShortUrlRequest request,
@@ -47,6 +49,7 @@ public sealed class ShortUrlService(
         }
 
         var urlHash = ComputeSha256(normalizedUrl);
+        var currentUser = currentUserAccessor.GetRequired();
 
         var existing = await dbContext.ShortUrls
             .AsNoTracking()
@@ -74,6 +77,9 @@ public sealed class ShortUrlService(
                 OriginalUrl = normalizedUrl,
                 OriginalUrlHash = urlHash,
                 ShortCode = shortCode,
+                CreatedByObjectId = currentUser.ObjectId,
+                CreatedByDisplayName = currentUser.DisplayName,
+                CreatedByEmail = currentUser.Email,
                 CreatedAtUtc = DateTimeOffset.UtcNow
             };
 
@@ -109,12 +115,13 @@ public sealed class ShortUrlService(
         string? referrer,
         CancellationToken cancellationToken = default)
     {
-        if (!shortCodeValidator.IsValid(shortCode))
+        if (!shortCodeValidator.IsValidForLookup(shortCode))
         {
             return null;
         }
 
         var entity = await dbContext.ShortUrls
+            .AsNoTracking()
             .SingleOrDefaultAsync(shortUrl => shortUrl.ShortCode == shortCode && shortUrl.DeletedAtUtc == null, cancellationToken);
 
         if (entity is null)
