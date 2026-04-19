@@ -106,6 +106,28 @@ public sealed class ShortlyDbContext(DbContextOptions<ShortlyDbContext> options)
             entity.Property(visit => visit.Referrer)
                 .HasMaxLength(2048);
 
+            entity.Property(visit => visit.AcceptLanguage)
+                .HasMaxLength(256)
+                .IsUnicode(false);
+
+            entity.Property(visit => visit.DeviceType)
+                .HasMaxLength(32)
+                .IsUnicode(false);
+
+            entity.Property(visit => visit.BrowserName)
+                .HasMaxLength(64)
+                .IsUnicode(false);
+
+            entity.Property(visit => visit.BrowserVersion)
+                .HasMaxLength(64)
+                .IsUnicode(false);
+
+            entity.Property(visit => visit.OperatingSystem)
+                .HasMaxLength(128);
+
+            entity.Property(visit => visit.IsBot)
+                .IsRequired();
+
             entity.HasOne(visit => visit.ShortUrl)
                 .WithMany(shortUrl => shortUrl.Visits)
                 .HasForeignKey(visit => visit.ShortUrlId)

@@ -28,7 +28,11 @@ const state = {
   insightsDirty: true,
   search: {
     pageNumber: 1,
-    pageSize: 10
+    pageSize: 10,
+    hasExecuted: false
+  },
+  details: {
+    currentLinkId: null
   }
 };
 
@@ -83,12 +87,31 @@ const elements = {
   searchCount: document.getElementById("search-count"),
   searchSummary: document.getElementById("search-summary"),
   searchFeedback: document.getElementById("search-feedback"),
+  searchIdle: document.getElementById("search-idle"),
   searchEmpty: document.getElementById("search-empty"),
   searchResults: document.getElementById("search-results"),
   searchRowTemplate: document.getElementById("search-row-template"),
   searchPreviousPage: document.getElementById("search-previous-page"),
   searchNextPage: document.getElementById("search-next-page"),
   searchPageIndicator: document.getElementById("search-page-indicator"),
+  detailsDialog: document.getElementById("details-dialog"),
+  detailsClose: document.getElementById("details-close"),
+  detailsTitle: document.getElementById("details-title"),
+  detailsFeedback: document.getElementById("details-feedback"),
+  detailsLoading: document.getElementById("details-loading"),
+  detailsContent: document.getElementById("details-content"),
+  detailsShortUrl: document.getElementById("details-short-url"),
+  detailsOriginalUrl: document.getElementById("details-original-url"),
+  detailsShortCode: document.getElementById("details-short-code"),
+  detailsDomain: document.getElementById("details-domain"),
+  detailsCreatedAt: document.getElementById("details-created-at"),
+  detailsCreatedBy: document.getElementById("details-created-by"),
+  detailsTotalClicks: document.getElementById("details-total-clicks"),
+  detailsUniqueVisitors: document.getElementById("details-unique-visitors"),
+  detailsLastVisit: document.getElementById("details-last-visit"),
+  detailsVisitsEmpty: document.getElementById("details-visits-empty"),
+  detailsVisits: document.getElementById("details-visits"),
+  visitRowTemplate: document.getElementById("visit-row-template"),
   dashboardForm: document.getElementById("dashboard-form"),
   dashboardDomain: document.getElementById("dashboard-domain"),
   dashboardFrom: document.getElementById("dashboard-from"),
@@ -158,6 +181,11 @@ function bindEvents() {
   elements.searchReset.addEventListener("click", resetSearch);
   elements.searchPreviousPage.addEventListener("click", () => changeSearchPage(-1));
   elements.searchNextPage.addEventListener("click", () => changeSearchPage(1));
+  elements.detailsClose.addEventListener("click", closeDetails);
+  elements.detailsDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeDetails();
+  });
 
   elements.dashboardForm.addEventListener("submit", handleDashboardSubmit);
   elements.dashboardReset.addEventListener("click", resetDashboard);
@@ -192,6 +220,10 @@ async function activateView(viewName, options = {}) {
     history[historyMethod](null, "", targetHash);
   }
 
+  if (state.activeView !== "insights") {
+    closeDetails();
+  }
+
   if (state.activeView === "insights") {
     await loadInsightsIfNeeded({
       resetSearchPage: !state.insightsLoaded || state.insightsDirty
@@ -215,7 +247,7 @@ function renderActiveView() {
 async function loadInsightsIfNeeded(options = {}) {
   const { resetSearchPage = false } = options;
 
-  if (resetSearchPage) {
+  if (resetSearchPage && state.search.hasExecuted) {
     state.search.pageNumber = 1;
   }
 
@@ -223,10 +255,13 @@ async function loadInsightsIfNeeded(options = {}) {
     return;
   }
 
-  await Promise.all([
-    runSearch({ showSuccessMessage: false }),
-    refreshDashboard(false)
-  ]);
+  await refreshDashboard(false);
+
+  if (state.search.hasExecuted) {
+    await runSearch({ showSuccessMessage: false });
+  } else {
+    renderSearchIdle();
+  }
 
   state.insightsLoaded = true;
   state.insightsDirty = false;
@@ -553,6 +588,15 @@ function clearQrPreview() {
 
 async function handleSearchSubmit(event) {
   event.preventDefault();
+  closeDetails();
+
+  if (!hasSearchCriteria()) {
+    state.search.hasExecuted = false;
+    hideFeedback(elements.searchFeedback);
+    renderSearchIdle("Enter a query or choose at least one filter before running search.");
+    return;
+  }
+
   state.search.pageNumber = 1;
   await runSearch({ showSuccessMessage: true });
 }
@@ -563,6 +607,7 @@ async function changeSearchPage(delta) {
     return;
   }
 
+  closeDetails();
   state.search.pageNumber = nextPage;
   await runSearch({ showSuccessMessage: false });
   elements.searchPanel.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -571,6 +616,12 @@ async function changeSearchPage(delta) {
 async function runSearch(options = {}) {
   const { showSuccessMessage = false } = options;
   hideFeedback(elements.searchFeedback);
+
+  if (!hasSearchCriteria()) {
+    state.search.hasExecuted = false;
+    renderSearchIdle("Enter a query or choose at least one filter before running search.");
+    return;
+  }
 
   const response = await apiFetch(`/api/search/short-urls?${buildAnalyticsQuery({
     query: elements.searchQuery.value.trim(),
@@ -588,6 +639,7 @@ async function runSearch(options = {}) {
 
   state.searchResponse = await response.json();
   state.search.pageNumber = state.searchResponse.pageNumber;
+  state.search.hasExecuted = true;
   renderSearchResults();
 
   if (showSuccessMessage) {
@@ -595,9 +647,22 @@ async function runSearch(options = {}) {
   }
 }
 
+function renderSearchIdle(message) {
+  elements.searchResults.innerHTML = "";
+  elements.searchIdle.hidden = false;
+  elements.searchIdle.textContent = message ?? "Enter a query or choose at least one filter to search. Insights does not preload the full catalog.";
+  elements.searchEmpty.hidden = true;
+  elements.searchCount.textContent = "No search yet";
+  elements.searchSummary.textContent = elements.searchIdle.textContent;
+  elements.searchPageIndicator.textContent = "Page 0 of 0";
+  elements.searchPreviousPage.disabled = true;
+  elements.searchNextPage.disabled = true;
+}
+
 function renderSearchResults() {
   const { items, totalCount, pageNumber, pageSize, totalPages } = state.searchResponse;
   elements.searchResults.innerHTML = "";
+  elements.searchIdle.hidden = true;
 
   const start = totalCount === 0 ? 0 : ((pageNumber - 1) * pageSize) + 1;
   const end = totalCount === 0 ? 0 : start + items.length - 1;
@@ -621,6 +686,7 @@ function renderSearchResults() {
   for (const item of items) {
     const rowFragment = elements.searchRowTemplate.content.cloneNode(true);
     const shortUrlAnchor = rowFragment.querySelector("[data-testid='search-row-short-url']");
+    const detailsButton = rowFragment.querySelector("[data-testid='search-row-details']");
 
     shortUrlAnchor.href = item.shortUrl;
     shortUrlAnchor.textContent = item.shortUrl;
@@ -634,6 +700,9 @@ function renderSearchResults() {
       ? formatDateTime(item.lastVisitedAtUtc)
       : "No visits yet";
     rowFragment.querySelector("[data-testid='search-row-original-url']").textContent = item.url;
+    detailsButton.addEventListener("click", async () => {
+      await openDetails(item.id);
+    });
 
     elements.searchResults.append(rowFragment);
   }
@@ -643,10 +712,10 @@ function resetSearch() {
   elements.searchForm.reset();
   hideFeedback(elements.searchFeedback);
   state.search.pageNumber = 1;
-  runSearch({ showSuccessMessage: false }).catch((error) => {
-    console.error(error);
-    showFeedback(elements.searchFeedback, "Search refresh failed.", "error");
-  });
+  state.search.hasExecuted = false;
+  state.searchResponse = defaultSearchResponse();
+  closeDetails();
+  renderSearchIdle();
 }
 
 async function handleDashboardSubmit(event) {
@@ -722,6 +791,88 @@ function resetDashboard() {
   });
 }
 
+async function openDetails(shortUrlId) {
+  state.details.currentLinkId = shortUrlId;
+  showDetailsDialog();
+  hideFeedback(elements.detailsFeedback);
+  elements.detailsLoading.hidden = false;
+  elements.detailsContent.hidden = true;
+  elements.detailsVisits.innerHTML = "";
+  elements.detailsVisitsEmpty.hidden = true;
+  elements.detailsTitle.textContent = "Loading link details...";
+
+  const response = await apiFetch(`/api/short-urls/${shortUrlId}/details`);
+  if (!response.ok) {
+    elements.detailsLoading.hidden = true;
+    showFeedback(elements.detailsFeedback, await readProblemMessage(response), "error");
+    return;
+  }
+
+  const details = await response.json();
+  renderDetails(details);
+}
+
+function renderDetails(details) {
+  elements.detailsLoading.hidden = true;
+  elements.detailsContent.hidden = false;
+  elements.detailsTitle.textContent = details.shortUrl;
+  elements.detailsShortUrl.href = details.shortUrl;
+  elements.detailsShortUrl.textContent = details.shortUrl;
+  elements.detailsOriginalUrl.textContent = details.url;
+  elements.detailsShortCode.textContent = details.shortCode;
+  elements.detailsDomain.textContent = details.domain;
+  elements.detailsCreatedAt.textContent = formatDateTime(details.createdAtUtc);
+  elements.detailsCreatedBy.textContent = formatCreator(details.createdByDisplayName, details.createdByEmail);
+  elements.detailsTotalClicks.textContent = String(details.totalClicks);
+  elements.detailsUniqueVisitors.textContent = String(details.uniqueVisitors);
+  elements.detailsLastVisit.textContent = details.lastVisitedAtUtc
+    ? formatDateTime(details.lastVisitedAtUtc)
+    : "No visits yet";
+  elements.detailsVisits.innerHTML = "";
+  elements.detailsVisitsEmpty.hidden = details.visits.length !== 0;
+
+  for (const visit of details.visits) {
+    const rowFragment = elements.visitRowTemplate.content.cloneNode(true);
+    rowFragment.querySelector("[data-testid='details-visit-timestamp']").textContent = formatDateTime(visit.visitedAtUtc);
+    rowFragment.querySelector("[data-testid='details-visit-device']").textContent = visit.deviceType ?? "Unknown device";
+    rowFragment.querySelector("[data-testid='details-visit-browser']").textContent = formatBrowser(visit.browserName, visit.browserVersion);
+    rowFragment.querySelector("[data-testid='details-visit-os']").textContent = visit.operatingSystem ?? "Unknown OS";
+    rowFragment.querySelector("[data-testid='details-visit-ip']").textContent = visit.remoteIp ?? "Unavailable";
+    rowFragment.querySelector("[data-testid='details-visit-language']").textContent = visit.acceptLanguage ?? "Unavailable";
+    rowFragment.querySelector("[data-testid='details-visit-referrer']").textContent = formatReferrer(visit.referrerHost, visit.referrer);
+    rowFragment.querySelector("[data-testid='details-visit-bot']").textContent = visit.isBot ? "Yes" : "No";
+    rowFragment.querySelector("[data-testid='details-visit-user-agent']").textContent = visit.userAgent ?? "Unavailable";
+    elements.detailsVisits.append(rowFragment);
+  }
+}
+
+function showDetailsDialog() {
+  if (typeof elements.detailsDialog.showModal === "function") {
+    if (!elements.detailsDialog.open) {
+      elements.detailsDialog.showModal();
+    }
+
+    return;
+  }
+
+  elements.detailsDialog.setAttribute("open", "open");
+}
+
+function closeDetails() {
+  state.details.currentLinkId = null;
+  hideFeedback(elements.detailsFeedback);
+  elements.detailsLoading.hidden = true;
+  elements.detailsContent.hidden = true;
+  elements.detailsVisits.innerHTML = "";
+  elements.detailsVisitsEmpty.hidden = true;
+
+  if (typeof elements.detailsDialog.close === "function" && elements.detailsDialog.open) {
+    elements.detailsDialog.close();
+  } else {
+    elements.detailsDialog.removeAttribute("open");
+  }
+}
+
 function handleSignOut() {
   if (state.currentUser?.isBypassMode) {
     setPortalStatus("Testing authentication bypass is enabled, so sign-out is inactive in this environment.", "neutral");
@@ -745,6 +896,14 @@ function buildAnalyticsQuery(values) {
   }
 
   return params.toString();
+}
+
+function hasSearchCriteria() {
+  return Boolean(
+    elements.searchQuery.value.trim() ||
+    elements.searchDomain.value ||
+    elements.searchFrom.value ||
+    elements.searchTo.value);
 }
 
 function showFeedback(element, message, tone) {
@@ -849,6 +1008,22 @@ function formatDateTime(value) {
 
 function formatCreator(displayName, email) {
   return email ? `${displayName} (${email})` : displayName;
+}
+
+function formatBrowser(name, version) {
+  if (!name) {
+    return "Unknown browser";
+  }
+
+  return version ? `${name} ${version}` : name;
+}
+
+function formatReferrer(referrerHost, referrer) {
+  if (referrerHost && referrer) {
+    return `${referrerHost} - ${referrer}`;
+  }
+
+  return referrer ?? "Direct / unavailable";
 }
 
 function escapeHtml(value) {

@@ -333,6 +333,17 @@ public class Program
                 : TypedResults.Ok(shortUrlService.ToResponse(entity, wasReused: false));
         });
 
+        protectedApi.MapGet("/short-urls/{id:guid}/details", async Task<IResult> (
+            Guid id,
+            ShortUrlService shortUrlService,
+            CancellationToken cancellationToken) =>
+        {
+            var details = await shortUrlService.GetDetailsAsync(id, cancellationToken);
+            return details is null
+                ? TypedResults.NotFound()
+                : TypedResults.Ok(details);
+        });
+
         protectedApi.MapDelete("/short-urls/{id:guid}", async Task<IResult> (
             Guid id,
             ShortUrlService shortUrlService,
@@ -411,9 +422,10 @@ public class Program
         {
             var originalUrl = await shortUrlService.ResolveAsync(
                 shortCode,
-                httpContext.Connection.RemoteIpAddress?.ToString(),
+                ResolveClientIp(httpContext),
                 httpContext.Request.Headers.UserAgent.ToString(),
                 httpContext.Request.Headers.Referer.ToString(),
+                httpContext.Request.Headers.AcceptLanguage.ToString(),
                 cancellationToken);
 
             return originalUrl is null
@@ -597,5 +609,66 @@ public class Program
         {
             [key] = [message]
         };
+    }
+
+    private static string? ResolveClientIp(HttpContext httpContext)
+    {
+        var headers = httpContext.Request.Headers;
+
+        var candidateIp =
+            ReadSingleHeaderValue(headers["CF-Connecting-IP"]) ??
+            ReadForwardedForIp(headers["X-Forwarded-For"]) ??
+            ReadForwardedHeaderIp(headers["Forwarded"]) ??
+            ReadSingleHeaderValue(headers["X-Real-IP"]);
+
+        return string.IsNullOrWhiteSpace(candidateIp)
+            ? httpContext.Connection.RemoteIpAddress?.ToString()
+            : candidateIp;
+    }
+
+    private static string? ReadSingleHeaderValue(string? headerValue)
+    {
+        if (string.IsNullOrWhiteSpace(headerValue))
+        {
+            return null;
+        }
+
+        return headerValue.Trim();
+    }
+
+    private static string? ReadForwardedForIp(string? headerValue)
+    {
+        if (string.IsNullOrWhiteSpace(headerValue))
+        {
+            return null;
+        }
+
+        return headerValue
+            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault();
+    }
+
+    private static string? ReadForwardedHeaderIp(string? headerValue)
+    {
+        if (string.IsNullOrWhiteSpace(headerValue))
+        {
+            return null;
+        }
+
+        foreach (var section in headerValue.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!section.StartsWith("for=", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var candidate = section[4..].Trim('"');
+            if (!string.IsNullOrWhiteSpace(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
     }
 }

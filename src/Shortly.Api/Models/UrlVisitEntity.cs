@@ -15,4 +15,16 @@ public sealed class UrlVisitEntity
     public string? UserAgent { get; set; }
 
     public string? Referrer { get; set; }
+
+    public string? AcceptLanguage { get; set; }
+
+    public string? DeviceType { get; set; }
+
+    public string? BrowserName { get; set; }
+
+    public string? BrowserVersion { get; set; }
+
+    public string? OperatingSystem { get; set; }
+
+    public bool IsBot { get; set; }
 }

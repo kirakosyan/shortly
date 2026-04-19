@@ -175,33 +175,24 @@ public sealed class PortalPlaywrightTests(PortalPlaywrightFixture fixture)
     }
 
     [Fact]
-    public async Task Portal_ShowsEmptySearchState_AndResetRestoresResults()
+    public async Task Portal_KeepsSearchIdle_UntilRequested_AndResetClearsResults()
     {
-        var queryToken = $"search-reset-{Guid.NewGuid():N}";
-
-        using var apiClient = new HttpClient
-        {
-            BaseAddress = new Uri(fixture.BaseUrl)
-        };
-
-        for (var index = 0; index < 2; index++)
-        {
-            using var createResponse = await apiClient.PostAsJsonAsync(
-                "/api/short-urls",
-                new CreateShortUrlRequest(
-                    $"https://example.com/{queryToken}-{index}",
-                    fixture.PrimaryDomain));
-
-            createResponse.EnsureSuccessStatusCode();
-        }
-
         var page = await fixture.NewPageAsync();
+        var missingToken = $"missing-{Guid.NewGuid():N}";
 
         await page.GotoAsync(fixture.BaseUrl);
         await page.GetByTestId("view-insights-tab").ClickAsync();
         await Expect(page.GetByTestId("insights-view")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("search-idle")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("search-row")).ToHaveCountAsync(0);
+        await Expect(page.GetByTestId("search-count")).ToHaveTextAsync("No search yet");
 
-        await page.GetByTestId("search-query").FillAsync($"missing-{Guid.NewGuid():N}");
+        await page.GetByTestId("search-submit").ClickAsync();
+        await Expect(page.GetByTestId("search-idle")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("search-summary")).ToContainTextAsync("choose at least one filter");
+        await Expect(page.GetByTestId("search-row")).ToHaveCountAsync(0);
+
+        await page.GetByTestId("search-query").FillAsync(missingToken);
         await page.GetByTestId("search-submit").ClickAsync();
 
         await Expect(page.GetByTestId("search-empty")).ToBeVisibleAsync();
@@ -212,9 +203,11 @@ public sealed class PortalPlaywrightTests(PortalPlaywrightFixture fixture)
 
         await page.GetByTestId("search-reset").ClickAsync();
 
+        await Expect(page.GetByTestId("search-idle")).ToBeVisibleAsync();
         await Expect(page.GetByTestId("search-query")).ToHaveValueAsync(string.Empty);
         await Expect(page.GetByTestId("search-empty")).ToBeHiddenAsync();
-        await Expect(page.GetByTestId("search-results")).ToContainTextAsync(queryToken);
+        await Expect(page.GetByTestId("search-row")).ToHaveCountAsync(0);
+        await Expect(page.GetByTestId("search-count")).ToHaveTextAsync("No search yet");
 
         await page.CloseAsync();
     }
@@ -252,6 +245,9 @@ public sealed class PortalPlaywrightTests(PortalPlaywrightFixture fixture)
         await page.GotoAsync(fixture.BaseUrl);
         await page.GetByTestId("view-insights-tab").ClickAsync();
         await Expect(page.GetByTestId("insights-view")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("search-idle")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("search-row")).ToHaveCountAsync(0);
+        await Expect(page.GetByTestId("search-count")).ToHaveTextAsync("No search yet");
         Assert.NotNull(firstCreated);
 
         using var httpClient = new HttpClient(new HttpClientHandler
@@ -284,6 +280,121 @@ public sealed class PortalPlaywrightTests(PortalPlaywrightFixture fixture)
         await Expect(page.GetByTestId("dashboard-total-links")).Not.ToHaveTextAsync("0");
         await Expect(page.GetByTestId("dashboard-total-clicks")).Not.ToHaveTextAsync("0");
         await Expect(page.GetByTestId("dashboard-top-creators")).ToContainTextAsync(fixture.TestUserDisplayName);
+
+        await page.CloseAsync();
+    }
+
+    [Fact]
+    public async Task Portal_ShowsLinkDetails_WithCapturedClickTelemetry()
+    {
+        var queryToken = $"details-{Guid.NewGuid():N}";
+
+        using var apiClient = new HttpClient
+        {
+            BaseAddress = new Uri(fixture.BaseUrl)
+        };
+
+        using var createResponse = await apiClient.PostAsJsonAsync(
+            "/api/short-urls",
+            new CreateShortUrlRequest(
+                $"https://example.com/reports/{queryToken}",
+                fixture.PrimaryDomain));
+
+        createResponse.EnsureSuccessStatusCode();
+        var created = await createResponse.Content.ReadFromJsonAsync<ShortUrlResponse>();
+        Assert.NotNull(created);
+
+        using var redirectClient = new HttpClient(new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false
+        })
+        {
+            BaseAddress = new Uri(fixture.BaseUrl)
+        };
+
+        for (var index = 0; index < 2; index++)
+        {
+            using var visitRequest = new HttpRequestMessage(HttpMethod.Get, $"/c/{created.ShortCode}");
+            visitRequest.Headers.TryAddWithoutValidation("X-Forwarded-For", $"203.0.113.2{index + 4}");
+            visitRequest.Headers.TryAddWithoutValidation("Accept-Language", "en-US,en;q=0.9");
+            visitRequest.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36");
+            visitRequest.Headers.Referrer = new Uri("https://referrer.example/reports");
+
+            using var visitResponse = await redirectClient.SendAsync(visitRequest);
+            Assert.Equal(HttpStatusCode.Redirect, visitResponse.StatusCode);
+        }
+
+        var page = await fixture.NewPageAsync();
+
+        await page.GotoAsync(fixture.BaseUrl);
+        await page.GetByTestId("view-insights-tab").ClickAsync();
+        await page.GetByTestId("search-query").FillAsync(queryToken);
+        await page.GetByTestId("search-submit").ClickAsync();
+
+        await Expect(page.GetByTestId("search-row")).ToHaveCountAsync(1);
+        await page.GetByTestId("search-row-details").ClickAsync();
+
+        await Expect(page.GetByTestId("details-dialog")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("details-short-url")).ToHaveTextAsync(created.ShortUrl);
+        await Expect(page.GetByTestId("details-original-url")).ToContainTextAsync(queryToken);
+        await Expect(page.GetByTestId("details-short-code")).ToHaveTextAsync(created.ShortCode);
+        await Expect(page.GetByTestId("details-total-clicks")).ToHaveTextAsync("2");
+        await Expect(page.GetByTestId("details-unique-visitors")).ToHaveTextAsync("2");
+        await Expect(page.GetByTestId("details-visits")).ToContainTextAsync("Google Chrome 123.0.0.0");
+        await Expect(page.GetByTestId("details-visits")).ToContainTextAsync("Windows");
+        await Expect(page.GetByTestId("details-visits")).ToContainTextAsync("Desktop");
+        await Expect(page.GetByTestId("details-visits")).ToContainTextAsync("referrer.example");
+        await Expect(page.GetByTestId("details-visits")).ToContainTextAsync("203.0.113.24");
+        await Expect(page.GetByTestId("details-visits")).ToContainTextAsync("203.0.113.25");
+
+        await page.GetByTestId("details-close").ClickAsync();
+        await Expect(page.GetByTestId("details-dialog")).ToBeHiddenAsync();
+
+        await page.CloseAsync();
+    }
+
+    [Fact]
+    public async Task Portal_ShowsEmptyDetailsState_ForLinksWithoutRecordedClicks()
+    {
+        var queryToken = $"details-empty-{Guid.NewGuid():N}";
+
+        using var apiClient = new HttpClient
+        {
+            BaseAddress = new Uri(fixture.BaseUrl)
+        };
+
+        using var createResponse = await apiClient.PostAsJsonAsync(
+            "/api/short-urls",
+            new CreateShortUrlRequest(
+                $"https://example.com/reports/{queryToken}",
+                fixture.PrimaryDomain));
+
+        createResponse.EnsureSuccessStatusCode();
+        var created = await createResponse.Content.ReadFromJsonAsync<ShortUrlResponse>();
+        Assert.NotNull(created);
+
+        var page = await fixture.NewPageAsync();
+
+        await page.GotoAsync(fixture.BaseUrl);
+        await page.GetByTestId("view-insights-tab").ClickAsync();
+        await page.GetByTestId("search-query").FillAsync(queryToken);
+        await page.GetByTestId("search-submit").ClickAsync();
+
+        await Expect(page.GetByTestId("search-row")).ToHaveCountAsync(1);
+        await page.GetByTestId("search-row-details").ClickAsync();
+
+        await Expect(page.GetByTestId("details-dialog")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("details-total-clicks")).ToHaveTextAsync("0");
+        await Expect(page.GetByTestId("details-unique-visitors")).ToHaveTextAsync("0");
+        await Expect(page.GetByTestId("details-last-visit")).ToHaveTextAsync("No visits yet");
+        await Expect(page.GetByTestId("details-visits-empty")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("details-visit-row")).ToHaveCountAsync(0);
+
+        await page.GetByTestId("details-close").ClickAsync();
+        await Expect(page.GetByTestId("details-dialog")).ToBeHiddenAsync();
+        await page.GetByTestId("view-workbench-tab").ClickAsync();
+        await AssertActiveViewAsync(page, "workbench", "#workbench");
 
         await page.CloseAsync();
     }
@@ -402,7 +513,14 @@ public sealed class PortalPlaywrightTests(PortalPlaywrightFixture fixture)
         var shortenerPanel = page.GetByTestId("shorten-form");
         var searchPanel = page.GetByTestId("search-form");
 
-        await Expect(page).ToHaveURLAsync(new Regex($"{Regex.Escape(expectedHash)}$"));
+        if (string.Equals(expectedHash, "#workbench", StringComparison.Ordinal))
+        {
+            await Expect(page).ToHaveURLAsync(new Regex("(#workbench)?$"));
+        }
+        else
+        {
+            await Expect(page).ToHaveURLAsync(new Regex($"{Regex.Escape(expectedHash)}$"));
+        }
 
         if (string.Equals(activeView, "insights", StringComparison.Ordinal))
         {

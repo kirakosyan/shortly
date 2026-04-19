@@ -252,8 +252,8 @@
 
           <div class="search-toolbar">
             <div class="search-toolbar-copy">
-              <span id="search-count" class="pill pill-muted" data-testid="search-count">0 results</span>
-              <p id="search-summary" class="results-summary" data-testid="search-summary">Open Insights to review the newest links in manageable pages.</p>
+              <span id="search-count" class="pill pill-muted" data-testid="search-count">No search yet</span>
+              <p id="search-summary" class="results-summary" data-testid="search-summary">Enter a query or choose at least one filter to search. Insights does not preload the full catalog.</p>
             </div>
 
             <div class="pager" data-testid="search-pager">
@@ -264,6 +264,7 @@
           </div>
 
           <div id="search-feedback" class="feedback" data-testid="search-feedback" hidden></div>
+          <div id="search-idle" class="empty-state" data-testid="search-idle">Enter a query or choose at least one filter to search. Insights does not preload the full catalog.</div>
           <div id="search-empty" class="empty-state" data-testid="search-empty" hidden>No matching links were found for the selected filters.</div>
           <div id="search-results" class="search-results" data-testid="search-results"></div>
         </section>
@@ -359,7 +360,10 @@
           <p class="eyebrow">Matched Link</p>
           <a class="search-row-title" data-testid="search-row-short-url" target="_blank" rel="noreferrer"></a>
         </div>
-        <span class="pill" data-testid="search-row-code"></span>
+        <div class="search-row-actions">
+          <span class="pill" data-testid="search-row-code"></span>
+          <button class="button button-ghost button-compact" type="button" data-testid="search-row-details">Details</button>
+        </div>
       </div>
 
       <dl class="search-row-grid">
@@ -390,6 +394,109 @@
         <div class="search-row-wide">
           <dt>Original URL</dt>
           <dd class="truncate" data-testid="search-row-original-url"></dd>
+        </div>
+      </dl>
+    </article>
+  </template>
+
+  <dialog id="details-dialog" class="details-dialog" data-testid="details-dialog">
+    <div class="details-shell">
+      <div class="details-header">
+        <div>
+          <p class="eyebrow">Link Details</p>
+          <h2 id="details-title" data-testid="details-title">Link details</h2>
+        </div>
+        <button class="button button-ghost button-compact" type="button" id="details-close" data-testid="details-close">Close</button>
+      </div>
+
+      <div id="details-feedback" class="feedback" data-testid="details-feedback" hidden></div>
+      <div id="details-loading" class="empty-state" data-testid="details-loading" hidden>Loading link details...</div>
+
+      <div id="details-content" class="details-content" hidden>
+        <div class="details-summary-grid">
+          <article class="details-card details-card-wide">
+            <span>Short URL</span>
+            <a id="details-short-url" class="details-link" data-testid="details-short-url" target="_blank" rel="noreferrer"></a>
+          </article>
+          <article class="details-card details-card-wide">
+            <span>Original URL</span>
+            <strong id="details-original-url" class="truncate" data-testid="details-original-url"></strong>
+          </article>
+          <article class="details-card">
+            <span>Short code</span>
+            <strong id="details-short-code" data-testid="details-short-code"></strong>
+          </article>
+          <article class="details-card">
+            <span>Domain</span>
+            <strong id="details-domain" data-testid="details-domain"></strong>
+          </article>
+          <article class="details-card">
+            <span>Created</span>
+            <strong id="details-created-at" data-testid="details-created-at"></strong>
+          </article>
+          <article class="details-card">
+            <span>Created by</span>
+            <strong id="details-created-by" data-testid="details-created-by"></strong>
+          </article>
+          <article class="details-card">
+            <span>Total clicks</span>
+            <strong id="details-total-clicks" data-testid="details-total-clicks"></strong>
+          </article>
+          <article class="details-card">
+            <span>Unique visitors</span>
+            <strong id="details-unique-visitors" data-testid="details-unique-visitors"></strong>
+          </article>
+          <article class="details-card details-card-wide">
+            <span>Last visit</span>
+            <strong id="details-last-visit" data-testid="details-last-visit"></strong>
+          </article>
+        </div>
+
+        <section class="details-visits-section">
+          <div class="panel-heading compact-heading">
+            <p class="eyebrow">Recorded Clicks</p>
+          </div>
+          <div id="details-visits-empty" class="empty-state" data-testid="details-visits-empty" hidden>No clicks have been recorded for this link yet.</div>
+          <div id="details-visits" class="visit-list" data-testid="details-visits"></div>
+        </section>
+      </div>
+    </div>
+  </dialog>
+
+  <template id="visit-row-template">
+    <article class="visit-card" data-testid="details-visit-row">
+      <div class="visit-card-head">
+        <strong data-testid="details-visit-timestamp"></strong>
+        <span class="pill pill-muted" data-testid="details-visit-device"></span>
+      </div>
+      <dl class="visit-grid">
+        <div>
+          <dt>Browser</dt>
+          <dd data-testid="details-visit-browser"></dd>
+        </div>
+        <div>
+          <dt>Operating system</dt>
+          <dd data-testid="details-visit-os"></dd>
+        </div>
+        <div>
+          <dt>IP address</dt>
+          <dd data-testid="details-visit-ip"></dd>
+        </div>
+        <div>
+          <dt>Language</dt>
+          <dd data-testid="details-visit-language"></dd>
+        </div>
+        <div>
+          <dt>Referrer</dt>
+          <dd class="truncate" data-testid="details-visit-referrer"></dd>
+        </div>
+        <div>
+          <dt>Bot</dt>
+          <dd data-testid="details-visit-bot"></dd>
+        </div>
+        <div class="visit-grid-wide">
+          <dt>Raw user agent</dt>
+          <dd class="truncate" data-testid="details-visit-user-agent"></dd>
         </div>
       </dl>
     </article>

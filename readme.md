@@ -51,8 +51,9 @@
 ### Search and Statistics
 - Store all created short URLs and usage events
 - Provide a dedicated portal view for:
-  - searching shortened URLs
-  - viewing usage history
+  - searching shortened URLs only after the user explicitly runs a search
+  - showing at most `10` matching links per page in the portal search view
+  - viewing per-link usage history through a dedicated details drilldown
   - inspecting key metrics
   - displaying dashboards for created and visited links
 
@@ -102,7 +103,16 @@ The `ASP.NET Core` API is responsible for:
 - shortened URLs and short codes
 - selected domains
 - creation metadata
-- visit events for analytics
+- visit events for analytics, including:
+  - click timestamp
+  - resolved client IP
+  - referrer URL
+  - accepted language header
+  - raw user agent
+  - parsed browser name and version
+  - parsed operating system
+  - parsed device type
+  - bot detection flag
 - audit and reporting data
 
 ## Functional Requirements
@@ -331,7 +341,7 @@ Add optional expiration by date or usage limit in a future phase.
 Add richer lifecycle management such as metadata editing, deactivation, or archiving in a future phase.
 
 ### Advanced Analytics
-Add insights such as referrer, browser, device type, country, and trend charts.
+Add geographic enrichment, trend charts, and richer aggregation beyond the currently stored click metadata.
 
 ### Bulk Operations
 Support bulk URL shortening through file upload or batch API requests.
@@ -400,9 +410,9 @@ The roadmap below is retained as the original implementation plan. The current r
 
 This document can serve as the initial product and technical overview for the repository. As implementation starts, it should be expanded with setup instructions, local development steps, deployment guidance, API contracts, and testing commands.
 
-## Current Phase 2 Implementation
+## Current Implemented Scope
 
-The repository now includes a Phase 2 implementation under `src/Shortly.Api` and the test projects under `tests/*` with the following delivered scope:
+The repository now includes the implemented portal and API scope under `src/Shortly.Api` and the test projects under `tests/*` with the following delivered behavior:
 
 - startup SQL migration execution through `Database.Migrate()` before requests are served
 - `.NET 10` API, test, and Playwright projects
@@ -411,24 +421,38 @@ The repository now includes a Phase 2 implementation under `src/Shortly.Api` and
   - short URL creation and reuse
   - predefined domain management
   - QR generation
-  - link search
+  - explicit link search that does not preload the full catalog on initial Insights load
+  - paged search results limited to `10` links per page in the portal
+  - per-link details drilldown with full recorded click history
   - dashboard metrics
 - authenticated APIs for:
   - `GET /api/auth/me`
   - `GET|POST|PUT|DELETE /api/domains`
   - `POST /api/short-urls`
   - `GET /api/short-urls/{id}`
+  - `GET /api/short-urls/{id}/details`
   - `DELETE /api/short-urls/{id}`
   - `GET /api/search/short-urls`
   - `GET /api/dashboard`
   - `POST /api/qr-codes`
 - public redirect handling through `GET /c/{shortCode}`
 - creator metadata persisted on shortened links for dashboard and search reporting
+- redirect telemetry persisted for each recorded click:
+  - `VisitedAtUtc`
+  - `RemoteIp`
+  - `Referrer`
+  - `AcceptLanguage`
+  - `UserAgent`
+  - parsed `BrowserName` and `BrowserVersion`
+  - parsed `OperatingSystem`
+  - parsed `DeviceType`
+  - `IsBot`
 - `MSSQL LocalDB` persistence with case-sensitive short-code storage through `SQL_Latin1_General_CP1_CS_AS`
 - automated API smoke coverage for:
   - startup migration and domain seeding
   - authenticated identity
   - short URL creation and redirect flow
+  - link details with stored visit telemetry
   - search and dashboard responses
   - anonymous protection of secured endpoints
 - automated Playwright coverage for:
@@ -440,7 +464,8 @@ The repository now includes a Phase 2 implementation under `src/Shortly.Api` and
   - domain CRUD from the browser
   - duplicate-domain and in-use-domain conflict states
   - reuse and validation states
-  - search paging, empty-state handling, and dashboard flows
+  - search idle-state handling with no preloaded results on Insights load
+  - search paging, empty-state handling, details drilldown, and dashboard flows
   - end-to-end short-code case-sensitive redirect behavior
 
 ## Local Development
@@ -514,3 +539,26 @@ Search links:
 ```powershell
 Invoke-RestMethod "http://localhost:5036/api/search/short-urls?query=example"
 ```
+
+Fetch full details and recorded clicks for a link:
+
+```powershell
+Invoke-RestMethod "http://localhost:5036/api/short-urls/{id}/details"
+```
+
+### Tracked Click Telemetry
+
+Each successful `GET /c/{shortCode}` redirect stores one visit row in `UrlVisits`. The current implementation captures and persists:
+
+- redirect timestamp in UTC
+- resolved client IP, preferring forwarded headers when present
+- referrer URL
+- `Accept-Language`
+- raw `User-Agent`
+- derived browser name
+- derived browser version
+- derived operating system
+- derived device type
+- bot detection flag
+
+The link details view in the portal surfaces this recorded click history. Geographic data such as country is not inferred yet because that would require external enrichment beyond the current local stack.

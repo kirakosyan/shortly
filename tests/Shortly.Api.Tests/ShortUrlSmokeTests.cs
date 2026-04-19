@@ -72,6 +72,48 @@ public sealed class ShortUrlSmokeTests(SmokeTestFixture fixture)
     }
 
     [Fact]
+    public async Task LinkDetails_ExposeStoredVisitTelemetry()
+    {
+        using var createResponse = await fixture.Client.PostAsJsonAsync(
+            "/api/short-urls",
+            new CreateShortUrlRequest(
+                $"https://example.com/details-{Guid.NewGuid():N}",
+                fixture.PrimaryDomain));
+
+        createResponse.EnsureSuccessStatusCode();
+        var created = await createResponse.Content.ReadFromJsonAsync<ShortUrlResponse>();
+        Assert.NotNull(created);
+
+        using var visitRequest = new HttpRequestMessage(HttpMethod.Get, $"/c/{created.ShortCode}");
+        visitRequest.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.24");
+        visitRequest.Headers.TryAddWithoutValidation("Accept-Language", "en-US,en;q=0.9");
+        visitRequest.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36");
+        visitRequest.Headers.Referrer = new Uri("https://referrer.example/reports");
+
+        using var visitResponse = await fixture.Client.SendAsync(visitRequest);
+        Assert.Equal(HttpStatusCode.Redirect, visitResponse.StatusCode);
+
+        var details = await fixture.Client.GetFromJsonAsync<ShortUrlDetailsResponse>($"/api/short-urls/{created.Id}/details");
+        Assert.NotNull(details);
+        Assert.Equal(created.ShortCode, details.ShortCode);
+        Assert.Equal(1, details.TotalClicks);
+        Assert.Equal(1, details.UniqueVisitors);
+        Assert.Single(details.Visits);
+
+        var visit = details.Visits[0];
+        Assert.Equal("203.0.113.24", visit.RemoteIp);
+        Assert.Equal("Desktop", visit.DeviceType);
+        Assert.Equal("Google Chrome", visit.BrowserName);
+        Assert.Equal("123.0.0.0", visit.BrowserVersion);
+        Assert.Equal("Windows", visit.OperatingSystem);
+        Assert.Equal("en-US,en;q=0.9", visit.AcceptLanguage?.Replace(" ", string.Empty, StringComparison.Ordinal));
+        Assert.Equal("https://referrer.example/reports", visit.Referrer);
+        Assert.Equal("referrer.example", visit.ReferrerHost);
+        Assert.Contains("Chrome/123.0.0.0", visit.UserAgent, StringComparison.Ordinal);
+        Assert.False(visit.IsBot);
+    }
+
+    [Fact]
     public async Task AuthenticatedIdentity_AndAnalyticsEndpoints_Work()
     {
         var currentUser = await fixture.Client.GetFromJsonAsync<AuthUserResponse>("/api/auth/me");

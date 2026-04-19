@@ -113,6 +113,7 @@ public sealed class ShortUrlService(
         string? remoteIp,
         string? userAgent,
         string? referrer,
+        string? acceptLanguage,
         CancellationToken cancellationToken = default)
     {
         if (!shortCodeValidator.IsValidForLookup(shortCode))
@@ -129,18 +130,87 @@ public sealed class ShortUrlService(
             return null;
         }
 
+        var visitMetadata = VisitMetadataParser.Capture(remoteIp, userAgent, referrer, acceptLanguage);
+
         dbContext.UrlVisits.Add(new UrlVisitEntity
         {
             Id = Guid.NewGuid(),
             ShortUrlId = entity.Id,
             VisitedAtUtc = DateTimeOffset.UtcNow,
-            RemoteIp = TrimToLength(remoteIp, 64),
-            UserAgent = TrimToLength(userAgent, 512),
-            Referrer = TrimToLength(referrer, 2048)
+            RemoteIp = visitMetadata.RemoteIp,
+            UserAgent = visitMetadata.UserAgent,
+            Referrer = visitMetadata.Referrer,
+            AcceptLanguage = visitMetadata.AcceptLanguage,
+            DeviceType = visitMetadata.DeviceType,
+            BrowserName = visitMetadata.BrowserName,
+            BrowserVersion = visitMetadata.BrowserVersion,
+            OperatingSystem = visitMetadata.OperatingSystem,
+            IsBot = visitMetadata.IsBot
         });
 
         await dbContext.SaveChangesAsync(cancellationToken);
         return entity.OriginalUrl;
+    }
+
+    public async Task<ShortUrlDetailsResponse?> GetDetailsAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var shortUrl = await dbContext.ShortUrls
+            .AsNoTracking()
+            .Include(entity => entity.Domain)
+            .SingleOrDefaultAsync(entity => entity.Id == id && entity.DeletedAtUtc == null, cancellationToken);
+
+        if (shortUrl is null)
+        {
+            return null;
+        }
+
+        var visitEntities = await dbContext.UrlVisits
+            .AsNoTracking()
+            .Where(visit => visit.ShortUrlId == id)
+            .OrderByDescending(visit => visit.VisitedAtUtc)
+            .ToListAsync(cancellationToken);
+
+        var visits = visitEntities
+            .Select(visit => new ShortUrlVisitResponse(
+                visit.Id,
+                visit.VisitedAtUtc,
+                visit.RemoteIp,
+                visit.DeviceType,
+                visit.BrowserName,
+                visit.BrowserVersion,
+                visit.OperatingSystem,
+                visit.AcceptLanguage,
+                visit.Referrer,
+                VisitMetadataParser.ReadReferrerHost(visit.Referrer),
+                visit.UserAgent,
+                visit.IsBot))
+            .ToList();
+
+        var totalClicks = visits.Count;
+        var uniqueVisitors = visits
+            .Where(visit => !string.IsNullOrWhiteSpace(visit.RemoteIp))
+            .Select(visit => visit.RemoteIp!)
+            .Distinct(StringComparer.Ordinal)
+            .Count();
+
+        return new ShortUrlDetailsResponse(
+            shortUrl.Id,
+            shortUrl.ShortCode,
+            ShortLinkNormalizer.BuildPublicShortUrl(
+                shortLinkOptions.Value.Scheme,
+                shortUrl.Domain.Host,
+                shortUrl.ShortCode),
+            shortUrl.Domain.Host,
+            shortUrl.OriginalUrl,
+            shortUrl.CreatedAtUtc,
+            shortUrl.CreatedByDisplayName ?? "Unknown user",
+            shortUrl.CreatedByEmail ?? string.Empty,
+            totalClicks,
+            uniqueVisitors,
+            visits.FirstOrDefault()?.VisitedAtUtc,
+            visits);
     }
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
@@ -184,16 +254,6 @@ public sealed class ShortUrlService(
     {
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(value));
         return Convert.ToHexString(hash);
-    }
-
-    private static string? TrimToLength(string? value, int maxLength)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-
-        return value.Length <= maxLength ? value : value[..maxLength];
     }
 }
 

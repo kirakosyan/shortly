@@ -89,10 +89,12 @@ public sealed class PortalPlaywrightFixture : IAsyncLifetime
     private void StartApiProcess()
     {
         var repositoryRoot = FindRepositoryRoot();
+        var contentRoot = Path.Combine(repositoryRoot, "src", "Shortly.Api");
+        var apiAssemblyPath = ResolveApiAssemblyPath(repositoryRoot);
         var startInfo = new ProcessStartInfo
         {
             FileName = "dotnet",
-            Arguments = $"run --project src/Shortly.Api/Shortly.Api.csproj --no-build --no-launch-profile --urls {BaseUrl}",
+            Arguments = $"exec \"{apiAssemblyPath}\" --urls {BaseUrl} --contentRoot \"{contentRoot}\"",
             WorkingDirectory = repositoryRoot,
             UseShellExecute = false,
             RedirectStandardOutput = true,
@@ -227,6 +229,31 @@ public sealed class PortalPlaywrightFixture : IAsyncLifetime
         }
 
         throw new InvalidOperationException("Unable to locate the repository root from the test output directory.");
+    }
+
+    private static string ResolveApiAssemblyPath(string repositoryRoot)
+    {
+        var testOutputAssembly = Path.Combine(AppContext.BaseDirectory, "Shortly.Api.dll");
+        if (File.Exists(testOutputAssembly))
+        {
+            return testOutputAssembly;
+        }
+
+        var sourceOutputAssembly = Path.Combine(
+            repositoryRoot,
+            "src",
+            "Shortly.Api",
+            "bin",
+            "Debug",
+            "net10.0",
+            "Shortly.Api.dll");
+
+        if (File.Exists(sourceOutputAssembly))
+        {
+            return sourceOutputAssembly;
+        }
+
+        throw new FileNotFoundException("Unable to locate Shortly.Api.dll for the Playwright host process.");
     }
 
     private static int GetFreePort()
