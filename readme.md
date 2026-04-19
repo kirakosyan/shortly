@@ -8,7 +8,7 @@
 - Manage the list of predefined domains through the web portal
 - Generate QR codes for provided URLs
 - Store all shortened URLs for tracking and reporting
-- Provide a separate page for search, statistics, and dashboards
+- Provide a dedicated portal view for search, statistics, and dashboards
 - Support secure sign-in with SSO
 - Deliver end-to-end UI coverage with Playwright
 
@@ -24,7 +24,7 @@
 - Allow later lookup and redirection
 
 ### Predefined Domain Management
-- Predefined domains are managed from a dedicated page in the web portal
+- Predefined domains are managed from a dedicated portal management view
 - Authenticated users can add, edit, and remove domains
 - The domain list drives the UI dropdown and the API `domain` validation
 - The API rejects any `domain` value that is not present in the predefined domains list
@@ -50,7 +50,7 @@
 
 ### Search and Statistics
 - Store all created short URLs and usage events
-- Provide a dedicated page for:
+- Provide a dedicated portal view for:
   - searching shortened URLs
   - viewing usage history
   - inspecting key metrics
@@ -68,26 +68,26 @@
   - lookup of the same characters with different casing returns `404 Not Found`
   - creation does not collide across case variants at the database level
 
-## Proposed Technology Stack
+## Current Technology Stack
 
-- Frontend: `React`
-- Backend: `.NET Core Web API`
-- Database: `Microsoft SQL Server`
-- End-to-end testing: `Playwright`
-- Authentication: `SSO`
+- Frontend: static `HTML`, `CSS`, and `JavaScript` portal served by the API
+- Backend: `ASP.NET Core Minimal API` on `.NET 10`
+- Database: `Microsoft SQL Server` with `SQL Server LocalDB` for local development
+- End-to-end testing: `Playwright` with `xUnit`
+- Authentication: `Microsoft Identity Platform (Azure AD)` with development and testing bypass mode
 
 ## High-Level Architecture
 
 ### Frontend
-The `React` application will provide:
+The portal shell provides:
 - URL submission forms
 - short link management views
 - QR code preview and download
-- search and dashboard pages
+- search and dashboard views
 - authenticated user experience through SSO
 
 ### Backend
-The `.NET Core Web API` will be responsible for:
+The `ASP.NET Core` API is responsible for:
 - validating incoming URLs
 - generating unique short codes
 - validating short code format and uniqueness
@@ -113,7 +113,7 @@ The `.NET Core Web API` will be responsible for:
 4. The system stores each shortened URL in the database.
 5. Users can generate a QR code for a provided URL or short URL.
 6. The system tracks visits to shortened URLs.
-7. Users can search created links from a dedicated page.
+7. Users can search created links from a dedicated portal view.
 8. Users can view statistics and dashboards for shortened and used URLs.
 9. Users authenticate through SSO for secured features.
 10. The UI flow is covered by Playwright end-to-end tests.
@@ -121,7 +121,7 @@ The `.NET Core Web API` will be responsible for:
 12. The system validates short code format using the configured length, alphanumeric-only rules, and case-sensitive lookup.
 13. External services can call an API to create a shortened URL by providing the target URL and domain.
 14. The UI provides a domain dropdown sourced from the predefined domains list, and the first configured domain is selected by default.
-15. Authenticated users can manage the predefined domains list (add, edit, remove) from a dedicated page in the web portal.
+15. Authenticated users can manage the predefined domains list (add, edit, remove) from a dedicated portal management view.
 16. If the same long URL and domain already exist and the link has not been deleted, the system reuses the existing short code instead of creating a duplicate.
 17. Requests for deleted or non-existing short codes return `404 Not Found`, and deleted links are not resurrected on reuse.
 18. Links do not expire in the initial version.
@@ -271,7 +271,7 @@ The reference repo uses `Microsoft.Playwright.NUnit` with a dedicated testing en
 The following decisions are now finalized for the initial version of `Shortly`.
 
 ### Domain Rules
-- Predefined domains are managed through a dedicated web portal page by authenticated users.
+- Predefined domains are managed through a dedicated portal management view by authenticated users.
 - The UI must provide a domain dropdown populated from the predefined domains list.
 - The first configured domain is selected by default in the UI.
 - The API requires the caller to specify the domain explicitly.
@@ -353,6 +353,8 @@ Track who created, updated, disabled, or deleted a link.
 
 ## Suggested Roadmap
 
+The roadmap below is retained as the original implementation plan. The current repository status is already at the Phase 2 scope described later in `Current Phase 2 Implementation`.
+
 ### Phase 1
 - URL shortening
 - configurable short code generation and validation with an initial default length of `6`
@@ -372,7 +374,7 @@ Track who created, updated, disabled, or deleted a link.
 
 ### Phase 2
 - SSO integration
-- search page
+- search view
 - basic dashboards
 - Playwright end-to-end coverage
 
@@ -431,10 +433,15 @@ The repository now includes a Phase 2 implementation under `src/Shortly.Api` and
   - anonymous protection of secured endpoints
 - automated Playwright coverage for:
   - authenticated portal load
+  - workbench and insights tab switching, browser history, and legacy hash navigation
   - short URL creation and QR generation
+  - shortener and QR validation errors for unsupported URL schemes
+  - URL normalization and reuse behavior for case-variant inputs
   - domain CRUD from the browser
+  - duplicate-domain and in-use-domain conflict states
   - reuse and validation states
-  - search and dashboard flows
+  - search paging, empty-state handling, and dashboard flows
+  - end-to-end short-code case-sensitive redirect behavior
 
 ## Local Development
 

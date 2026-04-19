@@ -85,6 +85,141 @@ public sealed class PortalPlaywrightTests(PortalPlaywrightFixture fixture)
     }
 
     [Fact]
+    public async Task Portal_NormalizesUrlCase_ForReuse_ButTreatsCaseSensitivePathsAsDistinct()
+    {
+        var page = await fixture.NewPageAsync();
+        var token = Guid.NewGuid().ToString("N");
+        var normalizedPath = $"/{token}/CasePath";
+        var originalUrl = $"https://EXAMPLE.com{normalizedPath}";
+        var hostCaseVariantUrl = $"https://example.com{normalizedPath}";
+        var pathCaseVariantUrl = $"https://example.com/{token}/casepath";
+
+        await page.GotoAsync(fixture.BaseUrl);
+
+        await page.GetByTestId("shorten-url").FillAsync(originalUrl);
+        await page.GetByTestId("shorten-submit").ClickAsync();
+
+        await Expect(page.GetByTestId("created-state")).ToHaveTextAsync("Created");
+        await Expect(page.GetByTestId("created-original-url")).ToHaveTextAsync($"https://example.com{normalizedPath}");
+        var originalShortCode = await page.GetByTestId("created-short-code").TextContentAsync();
+        Assert.False(string.IsNullOrWhiteSpace(originalShortCode));
+
+        await page.GetByTestId("shorten-url").FillAsync(hostCaseVariantUrl);
+        await page.GetByTestId("shorten-submit").ClickAsync();
+
+        await Expect(page.GetByTestId("created-state")).ToHaveTextAsync("Reused");
+        await Expect(page.GetByTestId("created-short-code")).ToHaveTextAsync(originalShortCode!);
+
+        await page.GetByTestId("shorten-url").FillAsync(pathCaseVariantUrl);
+        await page.GetByTestId("shorten-submit").ClickAsync();
+
+        await Expect(page.GetByTestId("created-state")).ToHaveTextAsync("Created");
+        await Expect(page.GetByTestId("created-original-url")).ToHaveTextAsync(pathCaseVariantUrl);
+        var distinctShortCode = await page.GetByTestId("created-short-code").TextContentAsync();
+        Assert.False(string.IsNullOrWhiteSpace(distinctShortCode));
+        Assert.NotEqual(originalShortCode, distinctShortCode);
+
+        await page.CloseAsync();
+    }
+
+    [Fact]
+    public async Task Portal_ShowsValidationErrors_ForUnsupportedUrlSchemes()
+    {
+        var page = await fixture.NewPageAsync();
+
+        await page.GotoAsync(fixture.BaseUrl);
+
+        await page.GetByTestId("shorten-url").FillAsync("ftp://example.com/not-supported");
+        await page.GetByTestId("shorten-submit").ClickAsync();
+        await Expect(page.GetByTestId("shorten-feedback")).ToContainTextAsync("valid absolute HTTP or HTTPS URL");
+
+        await page.GetByTestId("qr-url").FillAsync("ftp://example.com/not-supported");
+        await page.GetByTestId("generate-qr-submit").ClickAsync();
+        await Expect(page.GetByTestId("qr-feedback")).ToContainTextAsync("valid absolute HTTP or HTTPS URL");
+
+        await page.CloseAsync();
+    }
+
+    [Fact]
+    public async Task Portal_ShowsDuplicateAndInUseDomainConflicts()
+    {
+        var page = await fixture.NewPageAsync();
+        var domain = $"ui-{Guid.NewGuid():N}.test";
+
+        await page.GotoAsync(fixture.BaseUrl);
+
+        await page.GetByTestId("new-domain").FillAsync(domain);
+        await page.GetByTestId("add-domain-submit").ClickAsync();
+        await Expect(page.GetByTestId("domain-feedback")).ToContainTextAsync("Domain added successfully.");
+
+        var domainRow = page.GetByTestId("domain-row").Last;
+        await Expect(domainRow.GetByTestId("domain-inline-input")).ToHaveValueAsync(domain);
+
+        await page.GetByTestId("new-domain").FillAsync(domain.ToUpperInvariant());
+        await page.GetByTestId("add-domain-submit").ClickAsync();
+        await Expect(page.GetByTestId("domain-feedback")).ToContainTextAsync("already exists");
+
+        await page.GetByTestId("shorten-domain").SelectOptionAsync(domain);
+        await page.GetByTestId("shorten-url").FillAsync($"https://example.com/domain-lock-{Guid.NewGuid():N}");
+        await page.GetByTestId("shorten-submit").ClickAsync();
+        await Expect(page.GetByTestId("created-state")).ToHaveTextAsync("Created");
+
+        page.Dialog += async (_, dialog) => await dialog.AcceptAsync();
+        await domainRow.GetByTestId("domain-delete").ClickAsync();
+
+        await Expect(page.GetByTestId("domain-feedback"))
+            .ToContainTextAsync("cannot be removed while active short URLs still reference it");
+        await Expect(domainRow.GetByTestId("domain-inline-input")).ToHaveValueAsync(domain);
+
+        await page.CloseAsync();
+    }
+
+    [Fact]
+    public async Task Portal_ShowsEmptySearchState_AndResetRestoresResults()
+    {
+        var queryToken = $"search-reset-{Guid.NewGuid():N}";
+
+        using var apiClient = new HttpClient
+        {
+            BaseAddress = new Uri(fixture.BaseUrl)
+        };
+
+        for (var index = 0; index < 2; index++)
+        {
+            using var createResponse = await apiClient.PostAsJsonAsync(
+                "/api/short-urls",
+                new CreateShortUrlRequest(
+                    $"https://example.com/{queryToken}-{index}",
+                    fixture.PrimaryDomain));
+
+            createResponse.EnsureSuccessStatusCode();
+        }
+
+        var page = await fixture.NewPageAsync();
+
+        await page.GotoAsync(fixture.BaseUrl);
+        await page.GetByTestId("view-insights-tab").ClickAsync();
+        await Expect(page.GetByTestId("insights-view")).ToBeVisibleAsync();
+
+        await page.GetByTestId("search-query").FillAsync($"missing-{Guid.NewGuid():N}");
+        await page.GetByTestId("search-submit").ClickAsync();
+
+        await Expect(page.GetByTestId("search-empty")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("search-count")).ToHaveTextAsync("0 results");
+        await Expect(page.GetByTestId("search-page-indicator")).ToHaveTextAsync("Page 0 of 0");
+        await Expect(page.GetByTestId("search-previous-page")).ToBeDisabledAsync();
+        await Expect(page.GetByTestId("search-next-page")).ToBeDisabledAsync();
+
+        await page.GetByTestId("search-reset").ClickAsync();
+
+        await Expect(page.GetByTestId("search-query")).ToHaveValueAsync(string.Empty);
+        await Expect(page.GetByTestId("search-empty")).ToBeHiddenAsync();
+        await Expect(page.GetByTestId("search-results")).ToContainTextAsync(queryToken);
+
+        await page.CloseAsync();
+    }
+
+    [Fact]
     public async Task Portal_SearchesLinks_AndRefreshesDashboardMetrics()
     {
         var queryToken = $"phase-2-dashboard-{Guid.NewGuid():N}";
