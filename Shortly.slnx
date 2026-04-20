@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="readme.md" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Shortly.Api/Shortly.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Shortly.Api.Tests/Shortly.Api.Tests.csproj" />
+    <Project Path="tests/Shortly.Playwright.Tests/Shortly.Playwright.Tests.csproj" />
+  </Folder>
+</Solution>
